@@ -1,5 +1,7 @@
 # Jarvis
 
+[![License: GPL-3.0](https://img.shields.io/github/license/nandiprasadmadikeri-vegapunk/open-jarvis)](LICENSE) [![Version](https://img.shields.io/github/v/tag/nandiprasadmadikeri-vegapunk/open-jarvis?sort=semver&label=version)](https://github.com/nandiprasadmadikeri-vegapunk/open-jarvis/tags)
+
 Jarvis is a voice layer for local Claude Code on Fedora. It hears you, sends what you said to Claude Code as a
 prompt, and speaks the first line of the reply. Claude Code is the only model that answers; Jarvis adds ears, a
 mouth, a HUD, local memory, a read-only vault viewer and a guard for irreversible actions.
