@@ -815,5 +815,15 @@ def cli(period: str = "today", as_json: bool = False, limit: int = 10) -> int:
         rep = {"ok": False, "error": f"usage ledger unreadable: {type(exc).__name__}"}
         print(json.dumps(rep) if as_json else rep["error"])
         return 1
+    if not as_json:
+        try:
+            from core.anomaly import summary_line
+            line = summary_line()
+        except Exception:  # noqa: BLE001  the anomaly line never breaks the report
+            line = None
+        if line:
+            rep = {**rep, "_anomaly_line": line}
     print(json.dumps(rep, indent=2, default=_jsonable) if as_json else render(rep))
+    if not as_json and rep.get("_anomaly_line"):
+        print(rep["_anomaly_line"])
     return 0

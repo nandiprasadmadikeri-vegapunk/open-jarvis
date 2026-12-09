@@ -85,7 +85,7 @@ async def test_project_question_still_gets_situation_and_memory(jv, monkeypatch,
     monkeypatch.setattr(daemon, "HOME", tmp_path)
 
     class Stub:
-        def context(self, query, *, project_id=None, max_chars=4800):
+        def context(self, query, *, project_id=None, max_chars=4800, **_):
             return {"version": 2, "intent": "project", "mode": "hybrid", "elapsed_ms": 1, "items": [],
                     "conflicts": [], "block": "<jarvis-memory-v2>{}</jarvis-memory-v2>"}
 
@@ -130,7 +130,7 @@ async def test_repeated_memory_lookup_is_served_from_the_cache(jv, monkeypatch, 
     calls = []
 
     class Counting:
-        def context(self, query, *, project_id=None, max_chars=4800):
+        def context(self, query, *, project_id=None, max_chars=4800, **_):
             calls.append(query)
             return {"version": 2, "intent": "history", "mode": "hybrid", "elapsed_ms": 1, "items": [],
                     "conflicts": [], "block": "<jarvis-memory-v2>{}</jarvis-memory-v2>"}

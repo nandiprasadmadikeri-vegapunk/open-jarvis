@@ -253,7 +253,8 @@ async def test_a_voice_turn_writes_one_row_with_counts_only(jv, tmp_path):
     assert r["tts_chars"] == len("The secret plan is ready, sir.") and r["tts_model"]
     assert r["stt_audio_s"] == 2.5 and r["stt_model"] == "scribe_v3"
     loc = con.execute("SELECT component, energy_method FROM local_usage").fetchall()
-    assert [tuple(x) for x in loc] == [("whisper", "unmeasured")]
+    # answer_cache (on by default, shadow mode) may also log its embedding call when the model is available.
+    assert [tuple(x) for x in loc if x[0] != "answer_cache"] == [("whisper", "unmeasured")]
     dump = json.dumps([dict(x) for x in con.execute("SELECT * FROM queries")])
     assert "secret" not in dump
     assert jv.state != "error"

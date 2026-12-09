@@ -478,7 +478,8 @@ class Retriever:
             left.remove(best)
         return [pool[i] for i in chosen]
 
-    def context(self, query: str, *, project_id: str | None = None, max_chars: int = 4800) -> dict:
+    def context(self, query: str, *, project_id: str | None = None, max_chars: int = 4800,
+                token_budget: int | None = None) -> dict:
         max_chars = max(800, min(6000, int(max_chars)))
         frame = analyze_query(query)
         result_limit = 8 if frame.output_mode in {"detailed", "plan", "implementation"} else \
@@ -527,6 +528,7 @@ class Retriever:
             if len(items) == 2:
                 break
         seen_ids = {item["id"] for item in items}
+        n_preferences = len(items)
         for row in found["rows"]:
             base = {
                 "id": _source_id(row), "source": row.get("source_type"),
@@ -548,6 +550,9 @@ class Retriever:
                 continue
             items.append(item)
             seen_ids.add(item["id"])
+        if token_budget:  # prompt compression: MMR + token budget; the top 3 retrieved items always stay
+            from core.prompt_compress import compress
+            items = compress(items, token_budget, keep_top=n_preferences + 3)
 
         subjects: dict[str, list[str]] = {}
         for row in found["rows"]:

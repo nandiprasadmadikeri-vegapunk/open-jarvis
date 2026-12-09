@@ -174,11 +174,13 @@ def hotwords_text(terms: list[str]) -> str:
 
 # ---- fuzzy post-transcription correction ---------------------------------------------------------------
 _TOKEN = re.compile(r"[\w']+")
-_RECENT: list[dict] = []  # recent rewrites: {"ts", "said", "to"}
+_RECENT: list[dict] = []  # recent rewrites: {"ts", "said", "to", "key"}
+LAST_KEYS: list[str] = []  # correction keys used by the latest apply_fuzzy call (for the vocab_applied signal)
 
 
 def apply_fuzzy(text: str, mapping: dict, clock=time.time) -> tuple[str, int, int]:
     """Rewrite approved misheard forms (casefolded keys -> correct form). Returns (text, rewrites, fuzzy ones)."""
+    LAST_KEYS.clear()
     if not text or not mapping:
         return text, 0, 0
     spans = [(m.start(), m.end()) for m in _TOKEN.finditer(text)]
@@ -196,13 +198,14 @@ def apply_fuzzy(text: str, mapping: dict, clock=time.time) -> tuple[str, int, in
             if said.casefold() == target.casefold():
                 continue
             if said.casefold() == k or is_close(said, k):
-                hit = (s, e, w, target, said, said.casefold() != k)
+                hit = (s, e, w, target, said, said.casefold() != k, k)
                 break
         if hit:
-            s, e, w, target, said, was_fuzzy = hit
+            s, e, w, target, said, was_fuzzy, key = hit
             out.append(text[last:s] + target)
             last, i, n, fuzzy = e, i + w, n + 1, fuzzy + was_fuzzy
-            _RECENT.append({"ts": clock(), "said": said, "to": target})
+            _RECENT.append({"ts": clock(), "said": said, "to": target, "key": key})
+            LAST_KEYS.append(key)
             del _RECENT[:-20]
         else:
             i += 1
@@ -221,3 +224,104 @@ def false_rewrite(a: str, b: str, now: float | None = None) -> dict | None:
             _RECENT.remove(r)
             return r
     return None
+
+
+# ---- automatic retraction of bad corrections ---------------------------------------------------------------
+# Each approved correction (misheard key -> target) gets a Beta(alpha, beta) reliability posterior.
+#   alpha = PRIOR_A + decayed uses the owner did not correct;  beta = PRIOR_B + decayed false rewrites.
+# Every event is weighted 0.5^(age / RETRACT_HALF_LIFE_DAYS). A correction is suspended (no longer applied, at
+# once, in memory) when mean = alpha / (alpha + beta) < SUSPEND_MEAN and it has >= SUSPEND_MIN_FALSE raw false
+# rewrites. Suspension only removes an automatic rewrite, so it needs no confirmation; deleting it from
+# config/stt_vocab.json for good still goes through a `jarvis improve` proposal (vocab_remove).
+PRIOR_A, PRIOR_B = 1.0, 1.0
+RETRACT_HALF_LIFE_DAYS = 14.0
+SUSPEND_MEAN = 0.5
+SUSPEND_MIN_FALSE = 3
+SUSPEND_CACHE_S = 30.0
+_PENDING_FALSE: list[dict] = []  # false rewrites seen by this process, before the trace writer stores them
+_SUSPEND_CACHE: dict = {"at": 0.0, "keys": frozenset()}
+
+
+def _key_of_false(sig: dict, mapping: dict) -> str | None:
+    k = ((sig.get("meta") or {}).get("key") or "").casefold()
+    if k in mapping:
+        return k
+    a = (sig.get("a") or "").casefold()  # older rows without meta.key: the rewritten target was in the prompt
+    hits = [k for k, v in mapping.items() if v.casefold() and v.casefold() in a]
+    return hits[0] if len(hits) == 1 else None
+
+
+def reliability(signals: list[dict], mapping: dict, now: float | None = None) -> dict[str, dict]:
+    """Beta posterior per correction key (casefolded keys -> target). Pure; signals as in traces.db."""
+    now = now or time.time()
+    mapping = {str(k).casefold(): str(v) for k, v in (mapping or {}).items()}
+    out = {k: {"to": v, "uses": 0, "false": 0, "good_w": 0.0, "false_w": 0.0} for k, v in mapping.items()}
+    for s in signals:
+        w = 0.5 ** (max(0.0, now - s.get("ts", now)) / 86400 / RETRACT_HALF_LIFE_DAYS)
+        if s.get("kind") == "vocab_applied":
+            for k in (s.get("meta") or {}).get("keys") or []:
+                if k in out:
+                    out[k]["uses"] += 1
+                    out[k]["good_w"] += w
+        elif s.get("kind") == "vocab_false_rewrite":
+            k = _key_of_false(s, mapping)
+            if k:
+                out[k]["false"] += 1
+                out[k]["false_w"] += w
+    for k, r in out.items():
+        a = PRIOR_A + max(0.0, r["good_w"] - r["false_w"])  # a corrected use is not a good use
+        b = PRIOR_B + r["false_w"]
+        r.update(alpha=round(a, 3), beta=round(b, 3), mean=round(a / (a + b), 3),
+                 suspended=a / (a + b) < SUSPEND_MEAN and r["false"] >= SUSPEND_MIN_FALSE)
+        r.pop("good_w"), r.pop("false_w")
+    return out
+
+
+def suspended(signals: list[dict], mapping: dict, now: float | None = None) -> set[str]:
+    return {k for k, r in reliability(signals, mapping, now).items() if r["suspended"]}
+
+
+def note_false(rewrite: dict, now: float) -> None:
+    """Called when a false rewrite is logged, so the next transcript sees it before the trace write lands."""
+    _PENDING_FALSE.append({"kind": "vocab_false_rewrite", "ts": now, "a": rewrite.get("to", ""),
+                           "meta": {"key": rewrite.get("key", "")}})
+    del _PENDING_FALSE[:-50]
+    _SUSPEND_CACHE["at"] = 0.0
+
+
+def active_mapping(mapping: dict, load_signals, clock=time.time) -> dict:
+    """`mapping` without suspended corrections. `load_signals()` returns trace signals; any error keeps all."""
+    if not mapping:
+        return mapping
+    now = clock()
+    if now - _SUSPEND_CACHE["at"] > SUSPEND_CACHE_S:
+        try:
+            sig = [s for s in load_signals() if s.get("kind") in ("vocab_applied", "vocab_false_rewrite")]
+            seen = {(round(s["ts"], 3), (s.get("meta") or {}).get("key")) for s in sig
+                    if s["kind"] == "vocab_false_rewrite"}
+            sig += [p for p in _PENDING_FALSE if (round(p["ts"], 3), p["meta"]["key"]) not in seen]
+            _SUSPEND_CACHE.update(at=now, keys=frozenset(suspended(sig, mapping, now)))
+        except Exception:  # noqa: BLE001
+            return mapping
+    return {k: v for k, v in mapping.items() if k not in _SUSPEND_CACHE["keys"]}
+
+
+def retraction_candidates(d: dict, vocab: dict) -> list[dict]:
+    """One `vocab_remove` draft per suspended correction (analyzer hook for core/improve.py)."""
+    corr = vocab.get("corrections") or {}
+    rel = reliability(d.get("signals") or [], corr)
+    out = []
+    for orig, to in corr.items():
+        r = rel.get(str(orig).casefold())
+        if not r or not r["suspended"]:
+            continue
+        out.append({
+            "kind": "stt_vocab_retract", "title": f'STT: stop treating "{orig}" as "{to}" (suspended)',
+            "change": {"type": "vocab_remove", "target": "vocab", "corrections": {orig: to}, "keyterms": []},
+            "evidence": {"uses": r["uses"], "false_rewrites": r["false"], "alpha": r["alpha"], "beta": r["beta"],
+                         "p_reliable": r["mean"]},
+            "replay": {"note": f"Beta({PRIOR_A:g},{PRIOR_B:g}) prior; alpha += uncorrected uses, beta += false "
+                               f"rewrites, each x 0.5^(age/{RETRACT_HALF_LIFE_DAYS:g} d). Suspended when mean < "
+                               f"{SUSPEND_MEAN} with >= {SUSPEND_MIN_FALSE} false rewrites; already not applied."},
+        })
+    return out

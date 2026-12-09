@@ -36,6 +36,7 @@ KINDS = frozenset({
     "interrupt", "barge_in", "repeat", "rephrase", "correction", "wake_accept", "wake_false_accept",
     "wake_near_miss", "endpoint_cutoff", "endpoint_continuation", "feedback_good", "feedback_bad", "speaker",
     "vocab_applied", "endpoint_pause", "endpoint_end", "vocab_false_rewrite",
+    "wake_adaptive",  # features/adaptive_wake.py: what the adaptive threshold decided (or would have, in shadow)
 })
 TURN_FIELDS = frozenset({"outcome", "interrupted", "retried", "is_retry", "feedback"})
 
@@ -429,8 +430,11 @@ class Tracer:
     def _false_rewrite(self, a: str, b: str, now: float, turn_id: str, source: str) -> None:
         """Phase 3: the owner corrected a word our vocabulary rewrote -> the rewrite was wrong."""
         from core import stt_vocab
-        if stt_vocab.false_rewrite(a, b, now) is not None:
-            self.write("add_signal", "vocab_false_rewrite", ts=now, turn_id=turn_id, source=source, a=a, b=b)
+        r = stt_vocab.false_rewrite(a, b, now)
+        if r is not None:
+            stt_vocab.note_false(r, now)  # retraction: counts against this correction at once
+            self.write("add_signal", "vocab_false_rewrite", ts=now, turn_id=turn_id, source=source, a=a, b=b,
+                       meta={"key": r.get("key", "")})
 
     def turn_start(self, data: dict, session) -> None:
         vid = str(data.get("voice_id") or "")
@@ -569,6 +573,9 @@ def note(j, kind: str, **kw) -> None:
             t.vad_end[src] = {**meta, "silence": kw.get("value")}
             t.write("add_signal", "endpoint_end", ts=t.clock(), source=src, value=kw.get("value"),
                     meta={"engine": "vad", **meta})
+        elif kind == "wake_adaptive":
+            t.write("add_signal", "wake_adaptive", ts=t.clock(), source=str(kw.get("source", "")),
+                    value=round(float(kw["score"]), 3), meta=dict(kw.get("meta") or {}))
         elif kind == "speaker":
             if kw.get("who") in ("owner", "other"):
                 t.speaker(kw["who"], kw["score"], str(kw.get("action", "")), kw.get("threshold"))
@@ -629,6 +636,11 @@ def apply_vocab(text: str, rx, mapping: dict) -> tuple[str, int]:
     return rx.sub(sub, text), count
 
 
+def _retract_signals() -> list[dict]:
+    db = db_path()
+    return store(db).signals(time.time() - RETENTION_DAYS * 86400) if db.exists() else []
+
+
 def correct(j, text: str) -> str:
     """Rewrite misheard words the owner approved (config/stt_vocab.json `corrections`). Returns `text` unchanged
     when the feature is off, the file is empty or anything goes wrong."""
@@ -637,9 +649,11 @@ def correct(j, text: str) -> str:
             return text
         _rx, mapping = _vocab(vocab_path(j))
         from core import stt_vocab  # Phase 3: exact or phonetic + edit-distance match (high bar)
+        mapping = stt_vocab.active_mapping(mapping, lambda: _retract_signals())  # drop suspended corrections
         fixed, n, fuzzy = stt_vocab.apply_fuzzy(text, mapping)
         if n:
-            tracer(j).write("add_signal", "vocab_applied", value=n, meta={"fuzzy": fuzzy})
+            tracer(j).write("add_signal", "vocab_applied", value=n,
+                            meta={"fuzzy": fuzzy, "keys": list(stt_vocab.LAST_KEYS)})
         return fixed
     except Exception:  # noqa: BLE001
         _warn("correct")

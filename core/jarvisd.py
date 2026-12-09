@@ -606,6 +606,14 @@ class Jarvis:
             self.settle()
             return
         auto = bool(settings.get("auto_send", True))
+        # answer_cache serve mode: a confident stable-fact hit is spoken here and never reaches Claude Code.
+        # Not for drafts, background context, confirmations, or while a guard question/memory confirm is pending.
+        if (auto and not context and not CONFIRM_RE.match(text.strip()) and self.registry.enabled("answer_cache")
+                and not self.expects_confirmation(session) and not self.guard_question()):
+            from features.answer_cache import serve_voice
+            if serve_voice(self, text, session):  # on the loop: emit is not thread-safe; one MiniLM embed
+                self.set_state("idle")
+                return
         identifier, now = uuid4().hex, time.monotonic()
         requests = self.voice_requests.setdefault(session, {})
         if len(requests) >= 32:
@@ -1050,13 +1058,20 @@ def make_app(j: Jarvis):
         def retrieve_context():
             project = j.memory_project(workspace)
             project_id = project["id"] if project else None
-            key = (j.memory_store().generation(), frame.normalized, project_id, memory_budget)
+            # prompt compression (core/prompt_compress.py): memory.context_tokens, 0 turns it off
+            mem = j.registry.settings("memory")
+            try:
+                tokens = max(0, int(mem.get("context_tokens", 500)))
+            except (TypeError, ValueError):
+                tokens = 500
+            key = (j.memory_store().generation(), frame.normalized, project_id, memory_budget, tokens)
             with _CONTEXT_LOCK:
                 cached = _CONTEXT_CACHE.get(key)
                 if cached is not None:
                     _CONTEXT_CACHE.move_to_end(key)
                     return dict(cached)
-            fresh = j.memory_retriever().context(query, project_id=project_id, max_chars=memory_budget)
+            fresh = j.memory_retriever().context(query, project_id=project_id, max_chars=memory_budget,
+                                                 token_budget=tokens or None)
             with _CONTEXT_LOCK:
                 _CONTEXT_CACHE[key] = fresh
                 while len(_CONTEXT_CACHE) > 64:

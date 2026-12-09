@@ -121,7 +121,12 @@ no daemon and **fails closed**: any error blocks the call.
   with jitter). Jarvis picks the healthy key with the most real credit, read from the ElevenLabs subscription API
   at most every 30 minutes per key.
 - **Learned vocabulary:** corrections become STT vocabulary proposals (`jarvis improve`). Approved terms are sent
-  as Scribe `keyterms` and as faster-whisper `hotwords`; see `config/stt_vocab.json`.
+  as Scribe `keyterms` and as faster-whisper `hotwords`; see `config/stt_vocab.json`. A correction you keep
+  undoing is suspended automatically; removing it for good is still a `jarvis improve` proposal.
+- **Adaptive wake:** the wake threshold moves with room noise and speaker match, within fixed bounds
+  (`wake_word.adaptive`, `shadow` by default). `jarvis wake adaptive` replays the shadow log.
+- **Custom "Jarvis" wake word:** `jarvis wake record|train|eval|status` trains a local plain-"Jarvis" model;
+  set `wake_word.custom_jarvis` to true to use it (only after a passing eval).
 
 ## Usage and energy
 
@@ -132,6 +137,8 @@ and energy per component. No transcript text is stored.
 - Cloud energy (Anthropic, ElevenLabs) is not measurable and is not reported.
 - Local energy comes from RAPL and needs a readable `/sys/class/powercap`; otherwise it is null, or an estimate
   if you set `cpu_watts`.
+- `jarvis usage anomalies [--days N] [--limit N]` lists cost, token and latency spikes; new ones also show as a
+  HUD toast (`usage_anomaly`), never speech.
 
 ## Self-improvement
 
@@ -150,11 +157,16 @@ learned-persona prompt. Claude itself is never tuned.
 
 - **Retrieval** (memory and vault): lexical and semantic results are fused, then reranked with a local
   cross-encoder (`ms-marco-MiniLM-L6-v2`), with mild recency decay and MMR for diversity.
-- **Answer cache:** off by default (`answer_cache` in `config/features.json`). When enabled it runs in shadow
-  mode: it logs would-be hits to the usage ledger but does not serve cached answers.
+- **Answer cache:** on in shadow mode by default (`answer_cache` in `config/features.json`): it logs would-be
+  hits to the usage ledger but does not serve them. Set `settings.mode` to `"serve"` to speak a confident cached
+  answer without a Claude turn.
+- **Prompt compression:** injected memory context is trimmed to `memory.context_tokens` (default 500, 0 = off).
 - **Model router:** off by default (`model_router`, mode `shadow`). It can only choose the model of subagents a
   voice turn spawns; the main turn stays on the session model. Code, deploy and git work never routes below
-  Sonnet.
+  Sonnet. It learns from real turns (feedback, retries, interrupts) and retrains when idle:
+  `jarvis router report|retrain [--json]`.
+- **Routines:** learns recurring requests (no transcripts stored). `jarvis routines` lists them;
+  `jarvis routines suggest on|off` turns offers on or off (off by default).
 
 ## Privacy
 

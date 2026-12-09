@@ -85,45 +85,80 @@ def default_embed() -> EmbedFn | None:
         return None
 
 
+N_CHEAP = 8  # length of cheap_features(); the first N_CHEAP columns of a raw vector are standardised
+
+
 class Classifier:
-    """Multinomial logistic regression, L2, full-batch gradient descent. Small and deterministic."""
+    """Multinomial logistic regression, L2, full-batch gradient descent. Small and deterministic.
+
+    A raw vector is [cheap features | embedding * 4]; fitting standardises the cheap part and appends a bias.
+    Router learning (core/router_learn.py) stores raw vectors of real turns and refits with sample weights."""
 
     def __init__(self, embed: EmbedFn | None = None, *, l2: float = 1e-2, steps: int = 600, lr: float = 0.5):
         self.embed, self.l2, self.steps, self.lr = embed, l2, steps, lr
         self.W: np.ndarray | None = None
         self.mu = self.sd = None
 
-    def _x(self, texts: list[str]) -> np.ndarray:
-        cheap = np.stack([cheap_features(t) for t in texts])
-        if self.mu is None:
-            self.mu, self.sd = cheap.mean(0), cheap.std(0) + 1e-6
-        cheap = (cheap - self.mu) / self.sd
-        parts = [cheap]
+    def raw(self, texts: list[str]) -> np.ndarray:
+        parts = [np.stack([cheap_features(t) for t in texts])]
         if self.embed is not None:
             parts.append(np.asarray(self.embed(texts), dtype=np.float32) * 4.0)  # unit vectors, scaled to compete
-        parts.append(np.ones((len(texts), 1), dtype=np.float32))
-        return np.concatenate(parts, axis=1)
+        return np.concatenate(parts, axis=1).astype(np.float32)
+
+    def _norm(self, R: np.ndarray) -> np.ndarray:
+        R = np.array(R, dtype=np.float32, copy=True)
+        if self.mu is None:
+            self.mu, self.sd = R[:, :N_CHEAP].mean(0), R[:, :N_CHEAP].std(0) + 1e-6
+        R[:, :N_CHEAP] = (R[:, :N_CHEAP] - self.mu) / self.sd
+        return np.concatenate([R, np.ones((len(R), 1), dtype=np.float32)], axis=1)
+
+    def _x(self, texts: list[str]) -> np.ndarray:
+        return self._norm(self.raw(texts))
 
     def fit(self, texts: list[str], labels: list[str]) -> "Classifier":
+        return self.fit_raw(self.raw(texts), [RANK[y] for y in labels])
+
+    def fit_raw(self, R: np.ndarray, y: list[int], weights=None) -> "Classifier":
+        """Weighted fit on raw vectors. `weights` scale each example's share of the loss (default 1)."""
         self.mu = self.sd = None
-        X = self._x(texts)
-        Y = np.eye(len(LABELS), dtype=np.float32)[[RANK[y] for y in labels]]
+        X = self._norm(R)
+        Y = np.eye(len(LABELS), dtype=np.float32)[list(y)]
+        w = np.ones(len(X), dtype=np.float32) if weights is None else np.asarray(weights, dtype=np.float32)
+        w = (w / w.sum())[:, None]
         W = np.zeros((X.shape[1], len(LABELS)), dtype=np.float32)
         for _ in range(self.steps):
             P = _softmax(X @ W)
-            W -= self.lr * (X.T @ (P - Y) / len(X) + self.l2 * W)
+            W -= self.lr * (X.T @ ((P - Y) * w) + self.l2 * W)
         self.W = W
         return self
 
-    def proba(self, text: str) -> dict[str, float]:
+    def proba_raw(self, r: np.ndarray) -> dict[str, float]:
         if self.W is None:
             raise RuntimeError("classifier not trained")
-        p = _softmax(self._x([text]) @ self.W)[0]
+        p = _softmax(self._norm(np.asarray(r, dtype=np.float32)[None, :]) @ self.W)[0]
         return {lab: float(p[i]) for i, lab in enumerate(LABELS)}
+
+    def proba(self, text: str) -> dict[str, float]:
+        return self.proba_raw(self.raw([text])[0])
 
     def predict(self, text: str) -> str:
         p = self.proba(text)
         return max(p, key=p.get)
+
+    def dim(self) -> int | None:
+        return None if self.W is None else self.W.shape[0] - 1
+
+    def save(self, path: Path) -> None:
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp.npz")
+        np.savez(tmp, W=self.W, mu=self.mu, sd=self.sd)
+        tmp.replace(path)
+
+    def load(self, path: Path) -> "Classifier":
+        with np.load(Path(path)) as z:
+            self.W, self.mu, self.sd = z["W"], z["mu"], z["sd"]
+        return self
 
 
 def _softmax(z: np.ndarray) -> np.ndarray:
@@ -141,24 +176,52 @@ _shared: Classifier | None = None
 _lock = threading.Lock()
 
 
+def learned_path() -> Path:
+    from core import jarvisd
+    return jarvisd.HOME / "router_model.npz"
+
+
 def shared() -> Classifier:
-    """Trained once per process, on first use (never at daemon start)."""
+    """Trained once per process, on first use (never at daemon start). A model retrained from real turns
+    (core/router_learn.py, ~/.jarvis/router_model.npz) is preferred when its width matches the embedder."""
     global _shared
     with _lock:
         if _shared is None:
-            _shared = Classifier(default_embed()).fit(*load_seed())
+            c = Classifier(default_embed())
+            try:
+                p = learned_path()
+                if p.exists():
+                    c.load(p)
+                    if c.dim() != c.raw(["x"]).shape[1]:  # embedder appeared or vanished since the retrain
+                        c = Classifier(c.embed)
+            except Exception:  # noqa: BLE001  a bad file falls back to the seed model
+                c = Classifier(c.embed)
+            _shared = c if c.W is not None else c.fit(*load_seed())
         return _shared
 
 
-def route(text: str, settings: dict | None = None, clf: Classifier | None = None) -> dict:
-    """{label, raw_label, model, floor, confidence}. `raw_label` is the classifier's; `label` is after the floor."""
+def reset_shared(clf: Classifier | None = None) -> None:
+    """Swap in a freshly retrained classifier (or None so the next route() reloads)."""
+    global _shared
+    with _lock:
+        _shared = clf
+
+
+def route(text: str, settings: dict | None = None, clf: Classifier | None = None, *, keep_x: bool = False) -> dict:
+    """{label, raw_label, model, floor, confidence}. `raw_label` is the classifier's; `label` is after the floor.
+
+    The floor is applied here, after whichever classifier (seed or learned), so learning cannot remove it.
+    keep_x adds "x": the raw feature vector (numbers, no text) that router learning stores for retraining."""
     s = settings or {}
     models = {**DEFAULT_MODELS, **(s.get("models") or {})}
     t = first_paragraph(text)
     c = clf or shared()
-    p = c.proba(t)
+    r = c.raw([t])[0]
+    p = c.proba_raw(r)
     raw = max(p, key=p.get)
     floor = needs_floor(t)
     label = "normal" if floor and RANK[raw] < RANK["normal"] else raw
-    return {"label": label, "raw_label": raw, "model": models[label], "floor": floor,
-            "confidence": round(p[raw], 3)}
+    d = {"label": label, "raw_label": raw, "model": models[label], "floor": floor, "confidence": round(p[raw], 3)}
+    if keep_x:
+        d["x"] = r
+    return d

@@ -60,6 +60,60 @@ https://huggingface.co/rhasspy/piper-voices/tree/main/en/en_GB/northern_english_
 
 Hard tasks are delegated to background tasks; the main turn stays on the session model.
 
+## Answer cache serving
+
+`features/answer_cache.py` matches a voice prompt against recent answers by embedding similarity (`threshold`,
+default 0.95, `ttl_s` 21600). In `mode: "shadow"` (default) it only logs and counts would-be hits. In
+`mode: "serve"` a confident stable-fact hit is spoken from `jarvisd.hear` (`serve_voice`) before the prompt
+reaches Claude Code; only the lead paragraph is spoken and a HUD toast carries the full text.
+
+## Prompt compression
+
+`core/prompt_compress.py` trims the memory/retrieval context injected per turn to `memory.context_tokens`
+(default 500; 0 turns it off). The retriever's top items are kept in rank order, then the remaining budget is
+filled by MMR (rank relevance against word-set Jaccard redundancy). Tokens are estimated as chars/4.
+`python -m helpers.compress_eval [--tokens N]` reports context size and recall@3 with and without compression.
+
+## Vocabulary correction retraction
+
+`core/stt_vocab.py` gives each approved STT correction a Beta reliability posterior: uses the owner did not
+correct raise it, false rewrites lower it, and events decay with a 14-day half-life. A correction whose mean drops
+below 0.5 after at least 3 false rewrites is suspended in memory at once. Removing it from
+`config/stt_vocab.json` for good still goes through a `jarvis improve` proposal.
+
+## Routines
+
+`core/routines.py` learns recurring requests by hour-of-week and "after X you usually ask Y" (a first-order
+Markov chain within a session). No transcript is stored: each request becomes an intent key (a canonical topic name
+or a salted hash of its content words). `features/routines.py` observes turns; offers are off until
+`jarvis routines suggest on`. `jarvis routines` lists the learned patterns.
+
+## Router learning
+
+`core/router_learn.py` stores each routed turn's feature vector (numbers only) in `~/.jarvis/router_learn.db`
+and derives weak labels from the usage ledger and traces (bad feedback, retries, interrupts, aborted outcomes).
+The classifier is retrained after a cooldown when enough new turns are labelled and the daemon is idle.
+Retraining never changes `mode` or `enabled`, and the safety floor still overrides the classifier.
+`jarvis router report|retrain [--json]`.
+
+## Adaptive and custom wake word
+
+`features/adaptive_wake.py` moves the wake threshold with the room: raised in noise or for a voice that is not the
+owner's, lowered for a recognised owner, always clamped to `[threshold - adaptive_max_down, threshold +
+adaptive_max_up]`. `adaptive: "shadow"` (default) only logs what it would have done;
+`jarvis wake adaptive` replays that log against wake outcomes.
+
+`features/custom_wake.py` trains a local plain "Jarvis" classifier on openWakeWord embeddings, stored as a
+`.npz` (no pickle): `jarvis wake record|train|eval|status`. It is used only when `custom_jarvis` is true.
+
+## Usage anomaly detection
+
+`core/anomaly.py` replays the usage ledger per metric against an EWMA baseline and a rolling robust z-score
+(median/MAD). A point is flagged only when both reach `z`, the value is at least `min_ratio` times the median,
+the metric has `min_baseline` earlier points, and its cooldown has passed. Upward spikes only.
+`features/usage_anomaly.py` records first-audio latency and shows new spikes as a HUD toast, never speech.
+`jarvis usage anomalies [--days N] [--limit N]` lists them.
+
 ## Safety
 
 - The hook fails closed, asks before irreversible actions, and protects its own confirmation-token state.

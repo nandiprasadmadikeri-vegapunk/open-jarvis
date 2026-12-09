@@ -2,7 +2,9 @@
 
 turn.start: look the prompt up (shadow: log and count only). tool.pre/tool.post: mark the turn as a tool action.
 turn.end: store a completed, tool-free, non-time-sensitive answer. Serving a cached answer instead of a Claude turn
-is not wired: Claude Code always answers. The daemon only sends events to enabled features, so the feature flag
+happens in the daemon's voice path (jarvisd.hear -> `serve_voice`), before the prompt reaches Claude Code: a voice
+question with a confident hit is spoken from the cache and never submitted. Typed turns cannot be skipped (the mod's
+prompt.submit hook may add context but not cancel a prompt), so they are only looked up and counted. The daemon only sends events to enabled features, so the feature flag
 `enabled` turns the wiring on and `settings.mode` picks "shadow" (default: log and count) or "serve" (lookup
 returns the match, counted as `hit`).
 Every handler catches its own errors.
@@ -28,11 +30,58 @@ def _cache(j) -> AnswerCache:
     return c
 
 
+SPOKEN_MAX = 400  # a served answer speaks its lead paragraph only; the toast carries the full text
+
+
+def _saved_tokens(question: str, answer: str) -> int:
+    """Rough tokens a skipped Claude turn would have cost (chars/4 of prompt + answer; the system prompt and
+    context are not counted, so this is a lower bound). Labelled an estimate in the ledger."""
+    return max(1, (len(question) + len(answer)) // 4)
+
+
+def serve_voice(j, text: str, session: str | None) -> bool:
+    """Serve mode only: speak a cached stable-fact answer in place of a Claude turn. True when served (the caller
+    must then not emit voice.prompt). Never raises; any problem means the prompt goes to Claude as usual."""
+    try:
+        if not j.registry.enabled("answer_cache"):
+            return False
+        cache = _cache(j)
+        if not cache.enabled:
+            return False
+        checked = j.__dict__.setdefault("_answer_cache_checked", [])
+        checked.append(text.strip())
+        del checked[:-8]
+        found = cache.lookup(text)
+        if not found:
+            return False
+        answer = str(found["answer"]).strip()
+        lead = answer.split("\n\n", 1)[0].strip()[:SPOKEN_MAX]
+        minutes = max(1, round(found["age_s"] / 60))
+        j.emit("speak.request", {"text": lead, "priority": "reply", "voice": True, "cached": True}, session=session)
+        j.emit("ui.toast", {"text": f"Answered from cache (asked {minutes} min ago, match {found['score']:.2f}): "
+                                    f"{answer[:600]}"}, session=session)
+        try:
+            from core.usage import METER
+            METER.add("answer_cache", "served", units=1)
+            METER.add("answer_cache", "saved_tokens_est", units=_saved_tokens(text, answer))
+        except Exception:  # noqa: BLE001
+            pass
+        j.log.info("answer cache served score=%.3f age_s=%.0f", found["score"], found["age_s"])
+        return True
+    except Exception as exc:  # noqa: BLE001
+        j.log.warning("answer cache serve failed: %s", type(exc).__name__)
+        return False
+
+
 async def on_turn_start(j, ev) -> None:
     try:
         cache, sk = _cache(j), ev.get("session") or "-"
         j.__dict__["_answer_cache_tools"].discard(sk)
         prompt = str(ev.get("data", {}).get("prompt", "")).strip().removeprefix("🎙").strip().split("\n\n", 1)[0]
+        checked = j.__dict__.get("_answer_cache_checked") or []
+        if prompt in checked:  # serve mode already looked this voice prompt up in hear(); don't count it twice
+            checked.remove(prompt)
+            return
         if prompt:
             await asyncio.to_thread(cache.lookup, prompt)
     except Exception as exc:  # noqa: BLE001

@@ -734,6 +734,7 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--count", type=int, default=3)
     sub.add_parser("eyes", add_help=False).add_argument("rest", nargs=argparse.REMAINDER)
     sub.add_parser("wake-test").add_argument("--seconds", type=float, default=15.0)
+    sub.add_parser("wake", add_help=False).add_argument("rest", nargs=argparse.REMAINDER)  # features/custom_wake.py
     tv = sub.add_parser("train-voice")
     tv.add_argument("--takes", type=int, default=10)
     tv.add_argument("--talk-seconds", type=float, default=20.0)
@@ -747,6 +748,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("orb")
     sub.add_parser("vault-search").add_argument("query")
     sub.add_parser("vault")
+    sub.add_parser("routines", add_help=False).add_argument("rest", nargs=argparse.REMAINDER)  # core/routines.py
     for name in ("improve", "feedback"):  # self-improvement loop (core/improve.py); parsed there
         sub.add_parser(name, add_help=False).add_argument("rest", nargs=argparse.REMAINDER)
     website =sub.add_parser("website").add_subparsers(dest="action", required=True)
@@ -794,9 +796,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("projects")
     sub.add_parser("priorities")
     usage = sub.add_parser("usage", help="per-query tokens, cost and local energy (core/usage.py)")
-    usage.add_argument("period", nargs="?", default="today", choices=["today", "week", "last"])
+    usage.add_argument("period", nargs="?", default="today", choices=["today", "week", "last", "anomalies"])
     usage.add_argument("--json", action="store_true")
+    usage.add_argument("--days", type=float, default=7, help="anomalies: look back N days")
     usage.add_argument("--limit", type=int, default=10)
+    router = sub.add_parser("router", help="model router learning (core/router_learn.py)")
+    router.add_argument("action", choices=["report", "retrain"])
+    router.add_argument("--json", action="store_true")
     ops = sub.add_parser("ops").add_subparsers(dest="action", required=True)
     ops.add_parser("stats")
     ops.add_parser("projects")
@@ -894,7 +900,7 @@ def main(argv: list[str] | None = None) -> int:
     # is not captured by REMAINDER, so forward any leftovers to the inner parser instead of rejecting them.
     a, extra = ap.parse_known_args(argv)
     if extra:
-        if a.cmd not in ("improve", "feedback"):
+        if a.cmd not in ("improve", "feedback", "routines", "wake"):
             ap.error(f"unrecognized arguments: {' '.join(extra)}")
         a.rest = extra + a.rest
 
@@ -928,6 +934,9 @@ def main(argv: list[str] | None = None) -> int:
             return await voice_check(a.seconds)
         elif a.cmd == "set-margin":
             return set_margin(a.value)
+        elif a.cmd == "wake":
+            from features.custom_wake import cli as wake_cli
+            return await asyncio.to_thread(wake_cli, a.rest)
         elif a.cmd == "wake-test":
             return await wake_test(a.seconds)
         elif a.cmd == "instructions":
@@ -935,9 +944,18 @@ def main(argv: list[str] | None = None) -> int:
         elif a.cmd == "played":
             from core import self_echo
             return 0 if self_echo.announce(a.text, a.seconds) else 1
+        elif a.cmd == "router":
+            from core.router_learn import cli as router_cli
+            return router_cli(a.action, as_json=a.json)
         elif a.cmd == "usage":
+            if a.period == "anomalies":
+                from core.anomaly import cli as anomaly_cli
+                return anomaly_cli(a.days, a.json)
             from core.usage import cli as usage_cli
             return usage_cli(a.period, a.json, a.limit)
+        elif a.cmd == "routines":
+            from core.routines import cli as routines_cli
+            return routines_cli(a.rest)
         elif a.cmd in ("improve", "feedback"):
             from core.improve import cli as improve_cli
             return improve_cli(a.cmd, a.rest)

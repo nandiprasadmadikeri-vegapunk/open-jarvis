@@ -46,7 +46,7 @@ class Detector:
     """openWakeWord over the three ONNX files in ~/.jarvis/models (see README.md for their sources),
     plus the user's voice filter when one has been trained."""
 
-    def __init__(self, verifier: Path | None = None):
+    def __init__(self, verifier: Path | None = None, custom: bool = False):
         missing = [n for n in ("melspectrogram", "embedding_model", WAKE) if not (MODELS / f"{n}.onnx").is_file()]
         if missing:
             raise RuntimeError(f"wake-word models missing in {MODELS}: {', '.join(missing)}")
@@ -56,11 +56,18 @@ class Detector:
         self.filtered = bool(extra)
         self.model = Model(**model_kwargs(), **extra)
         trim_stream_buffer(self.model)
+        self.custom = None  # plain "Jarvis" (features/custom_wake.py): only with custom_jarvis=true and a passed eval
+        if custom:
+            from features import custom_wake
+            self.custom = custom_wake.load_enabled()
 
     def score(self, frame: np.ndarray) -> float:
         """One 80 ms frame (FRAME samples), as the mic delivers it."""
         with measure("wake_word", "hey_jarvis_v0.1", units=0.08, energy=False):  # no RAPL read 12x a second
-            return float(self.model.predict(frame)[WAKE])
+            score = float(self.model.predict(frame)[WAKE])
+        if self.custom is not None:  # same embeddings the base model just computed, no extra audio pass
+            score = max(score, self.custom.score(self.model.preprocessor.get_features(16)))
+        return score
 
     def reset(self) -> None:
         self.model.reset()
@@ -127,6 +134,9 @@ async def listen(j, frames, detector, chime=lambda: None) -> None:
     s = j.registry.settings("wake_word")
     threshold, hold_frames = float(s["threshold"]), round(float(s["cooldown_s"]) / FRAME_S)
     hold, recent = 0, []
+    from features import adaptive_wake
+    amode, shadow = adaptive_wake.mode_of(s), adaptive_wake.ShadowLog()
+    adapt = adaptive_wake.AdaptiveThreshold.from_settings(threshold, s)
     miss, since = (0.0, 0.0), 0  # best (score, mic level) that fell short, and frames since it
     j.wake_stats["running"] = True
     async for frame in frames:
@@ -147,7 +157,17 @@ async def listen(j, frames, detector, chime=lambda: None) -> None:
         recent = (recent + [level(frame)])[-25:]
         score = detector.score(frame)
         j.wake_stats["peak"] = round(max(j.wake_stats["peak"], score), 3)
-        if score < threshold:
+        accept = score >= threshold
+        if amode != "off":
+            d = adapt.observe(score, recent[-1])
+            accept = d.adaptive_accept if amode == "on" else accept
+            j.wake_stats["adaptive_threshold"] = round(d.effective, 3)
+            done = shadow.push(d)
+            if accept:  # recording starts now: log this utterance before the loop leaves
+                done = shadow.flush()
+            if done is not None:
+                adaptive_wake.note(j, done, "wake_word", amode)
+        if not accept:
             if score >= 0.1:
                 miss, since = (max(miss[0], score), max(miss[1], *recent[-SPOKEN:])), 0
             elif miss[0]:
@@ -215,7 +235,7 @@ async def _chime() -> None:
 
 
 async def run(j) -> None:
-    detector = await asyncio.to_thread(Detector, VERIFIER)  # model loading blocks; keep the event loop free
+    detector = await asyncio.to_thread(Detector, VERIFIER, bool(j.registry.settings("wake_word").get("custom_jarvis")))  # model loading blocks; keep the event loop free
     j.wake_stats["voice_filter"] = detector.filtered
     while True:
         while getattr(j, "mic_owner", None):  # stand down: one mic reader, one wake word, never two commands
@@ -243,7 +263,9 @@ FEATURE = Feature(
     id="wake_word", label="Hey Jarvis", enabled_by_default=True, run=run, self_test=self_test,
     description="Always on: say \"Hey Jarvis\" any time, even while I'm working (local detection; mic stays open)",
     settings={"threshold": 0.7, "cooldown_s": 1.5, "silence_s": 1.8, "start_timeout_s": 8.0, "max_seconds": 60,
-              "smart_end": True, "quick_s": 0.7, "long_s": 4.0, "max_checks": 4},
+              "smart_end": True, "quick_s": 0.7, "long_s": 4.0, "max_checks": 4,
+              "adaptive": "shadow", "adaptive_max_up": 0.15, "adaptive_max_down": 0.1, "adaptive_z_min": 4.0,
+              "custom_jarvis": False},
 )
 
 

@@ -379,6 +379,7 @@ def analyze(config: Path | None = None, min_ev: int = MIN_EVIDENCE, since_days: 
     cands += wake_candidates(d, min_ev) + speaker_candidates(d, min_ev) + endpoint_candidates(d, min_ev)
     from core import stt_vocab  # Phase 3: weighted keyterms (frequency x recency x phonetic closeness)
     cands += stt_vocab.keyterm_candidates(d, vocab, min_ev)
+    cands += stt_vocab.retraction_candidates(d, vocab)  # remove corrections the owner keeps undoing
     cands += persona_candidates(d, min_ev, persona_text)
     stamp = time.strftime("%Y%m%dT%H%M%S")
     for i, c in enumerate(cands, 1):
@@ -416,6 +417,8 @@ def change_text(ch: dict) -> str:
     if ch["type"] == "json_set":
         old = "(unset, default used)" if ch["old_absent"] else json.dumps(ch["old"])
         return f"config/features.json {'.'.join(ch['path'])}: {old} -> {json.dumps(ch['new'])}"
+    if ch["type"] == "vocab_remove":
+        return f"config/stt_vocab.json\n- corrections: {json.dumps(ch['corrections'])}"
     if ch["type"] == "vocab_merge":
         return (f"config/stt_vocab.json\n+ corrections: {json.dumps(ch['corrections'])}\n"
                 f"+ keyterms: {json.dumps(ch['keyterms'])}")
@@ -460,7 +463,7 @@ def _record(P: dict, sid: str) -> dict | None:
 # ---- apply / revert ------------------------------------------------------------------------------------
 def _target(P: dict, ch: dict) -> Path:
     """Only these files, and only by these change types. A tampered proposal cannot point anywhere else."""
-    allowed = {("json_set", "features"), ("vocab_merge", "vocab"), ("text_append", "persona"), ("text_append", "skill")}
+    allowed = {("json_set", "features"), ("vocab_merge", "vocab"), ("vocab_remove", "vocab"), ("text_append", "persona"), ("text_append", "skill")}
     if (ch.get("type"), ch.get("target")) not in allowed:
         raise PermissionError(f"change type {ch.get('type')!r} on {ch.get('target')!r} is not allowed")
     path = P[ch["target"]]
@@ -489,6 +492,13 @@ def _new_content(path: Path, ch: dict, before: bytes | None) -> bytes:
         cfg = copy.deepcopy(cfg)
         _json_slot(cfg, ch["path"], create=True)[key] = ch["new"]
         return (json.dumps(cfg, indent=2) + "\n").encode()  # the same layout Registry.update writes
+    if ch["type"] == "vocab_remove":
+        v = json.loads(before) if before else {}
+        for a, b in ch["corrections"].items():
+            if (v.get("corrections") or {}).get(a) != b:
+                raise RuntimeError(f'"{a}" -> "{b}" is no longer a correction; run `jarvis improve` again')
+            del v["corrections"][a]
+        return (json.dumps(v, indent=2, ensure_ascii=False) + "\n").encode()
     if ch["type"] == "vocab_merge":
         v = json.loads(before) if before else {"corrections": {}, "keyterms": []}
         v.setdefault("corrections", {})
@@ -564,6 +574,14 @@ def revert(sid: str, config: Path | None = None, force: bool = False) -> dict:
                     del v["corrections"][a]
             v["keyterms"] = [k for k in v.get("keyterms", []) if k not in ch["keyterms"]]
             data = (json.dumps(v, indent=2, ensure_ascii=False) + "\n").encode()
+        elif ch["type"] == "vocab_remove":
+            v = json.loads(now)
+            v.setdefault("corrections", {})
+            for a, b in ch["corrections"].items():
+                if v["corrections"].get(a, b) != b:
+                    raise RuntimeError(f'"{a}" now maps to {v["corrections"][a]!r}; refusing (use --force)')
+                v["corrections"][a] = b
+            data = (json.dumps(v, indent=2, ensure_ascii=False) + "\n").encode()
         else:
             block = "\n".join(ch["lines"]) + "\n"
             text = now.decode() if now else ""
@@ -605,6 +623,24 @@ def feedback(value: str, note: str = "") -> dict:
 
 
 # ---- CLI -----------------------------------------------------------------------------------------------
+def suspended_text(only: dict | None = None, config: Path | None = None) -> str:
+    """Corrections the retraction loop has stopped applying (core/stt_vocab.py Beta reliability)."""
+    from core import stt_vocab
+    P = paths(config)
+    try:
+        corr = json.loads(P["vocab"].read_text()).get("corrections") or {} if P["vocab"].exists() else {}
+        db = traces.db_path()
+        sig = traces.store(db).signals(time.time() - traces.RETENTION_DAYS * 86400) if db.exists() else []
+    except Exception as exc:  # noqa: BLE001
+        return f"Suspended STT corrections: unavailable ({exc})"
+    keys = {str(k).casefold() for k in only} if only else None
+    rel = stt_vocab.reliability(sig, corr)
+    rows = [f"  {k} -> {r['to']}  P(reliable)={r['mean']}  uses={r['uses']}  false_rewrites={r['false']}"
+            for k, r in rel.items() if r["suspended"] and (keys is None or k in keys)]
+    return "Suspended STT corrections (not applied):\n" + "\n".join(rows) if rows else \
+        "Suspended STT corrections: none"
+
+
 def _confirm(question: str, yes: bool) -> bool:
     if yes:
         return True
@@ -647,10 +683,13 @@ def cli(cmd: str, rest: list[str]) -> int:
         elif a.action == "list":
             rows = all_suggestions()
             print("\n".join(f"{c['id']}  {c['status']:8}  {c['title']}" for c in rows) or "No proposals yet.")
+            print(suspended_text())
         elif a.action == "show":
             c = find(a.id)
             print(json.dumps({k: c[k] for k in ("id", "status", "kind", "title", "evidence", "replay")}, indent=2))
             print(change_text(c["change"]))
+            if c["kind"] in ("stt_vocab", "stt_vocab_retract"):
+                print(suspended_text(c["change"].get("corrections")))
         elif a.action == "apply":
             c = find(a.id)
             print(f"{c['title']}\n{change_text(c['change'])}")
