@@ -108,6 +108,54 @@ no daemon and **fails closed**: any error blocks the call.
 
 `./install.sh guard-off` removes exactly its hooks.
 
+## Speech and listening
+
+- **Endpointing:** end of turn is detected locally with Silero VAD. `endpointing.engine` is `vad` (default) or
+  `scribe` (the older ElevenLabs word checks). `endpointing.talk_auto_stop` ends a Talk recording when you stop
+  speaking; pressing Talk again still works.
+- **Streamed speech:** the lead spoken answer is queued sentence by sentence while the reply streams; the next
+  sentence is synthesised while the current one plays, and barge-in stops the feed.
+- **Engine choice:** `speech.prefer` is `local` (Piper TTS, local Whisper STT), `elevenlabs`, or `auto` (local only
+  while no key has real credit left). If ElevenLabs fails before the first audio chunk, Piper speaks instead.
+- **Key circuit breaker:** each ElevenLabs key has its own breaker (quota opens it; 5xx, 429 and timeouts back off
+  with jitter). Jarvis picks the healthy key with the most real credit, read from the ElevenLabs subscription API
+  at most every 30 minutes per key.
+- **Learned vocabulary:** corrections become STT vocabulary proposals (`jarvis improve`). Approved terms are sent
+  as Scribe `keyterms` and as faster-whisper `hotwords`; see `config/stt_vocab.json`.
+
+## Usage and energy
+
+`jarvis usage [today|week|last] [--json]` reads a local ledger (`~/.jarvis/usage.db`, 0600): Claude tokens and
+estimated cost (prices in `config/pricing.json`), ElevenLabs characters and STT seconds, and local wall time, CPU
+and energy per component. No transcript text is stored.
+
+- Cloud energy (Anthropic, ElevenLabs) is not measurable and is not reported.
+- Local energy comes from RAPL and needs a readable `/sys/class/powercap`; otherwise it is null, or an estimate
+  if you set `cpu_watts`.
+
+## Self-improvement
+
+Jarvis records local trace signals and drafts proposals for its own config tunables, the STT vocabulary and the
+learned-persona prompt. Claude itself is never tuned.
+
+| Command | What it does |
+|---|---|
+| `jarvis feedback good\|bad` | Rate the last answer. |
+| `jarvis improve` | Draft proposals from the traces. Nothing is changed. |
+| `jarvis improve list` / `show <id>` | Review drafts. |
+| `jarvis improve apply <id>` | Apply after a y/N confirmation (or `--yes`); the file is backed up first. |
+| `jarvis improve revert <id>` | Restore the backup. |
+
+## Retrieval, cache and model router
+
+- **Retrieval** (memory and vault): lexical and semantic results are fused, then reranked with a local
+  cross-encoder (`ms-marco-MiniLM-L6-v2`), with mild recency decay and MMR for diversity.
+- **Answer cache:** off by default (`answer_cache` in `config/features.json`). When enabled it runs in shadow
+  mode: it logs would-be hits to the usage ledger but does not serve cached answers.
+- **Model router:** off by default (`model_router`, mode `shadow`). It can only choose the model of subagents a
+  voice turn spawns; the main turn stays on the session model. Code, deploy and git work never routes below
+  Sonnet.
+
 ## Privacy
 
 - **Stays local:** always-listen transcription (local Whisper), owner-voice scoring, wake word, memory
@@ -140,7 +188,8 @@ no daemon and **fails closed**: any error blocks the call.
 - Voice ID is not authentication: a recording or similar voice can pass.
 - In always mode, owner speech that names Jarvis during a call or conversation is treated as a command.
 - The guard cannot read a script written to disk and then run, and a hook timeout is not a deny.
-- If both ElevenLabs keys are exhausted, speech fails; there is no local TTS.
+- If both ElevenLabs keys are exhausted, speech falls back to the local Piper voice (and local Whisper for
+  STT). `speech.prefer` in `config/features.json` is `local`, `elevenlabs` or `auto`.
 
 ## Troubleshooting
 
