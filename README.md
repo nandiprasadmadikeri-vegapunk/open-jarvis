@@ -2,15 +2,59 @@
 
 [![License: GPL-3.0](https://img.shields.io/github/license/nandiprasadmadikeri-vegapunk/open-jarvis)](LICENSE) [![Version](https://img.shields.io/github/v/release/nandiprasadmadikeri-vegapunk/open-jarvis?sort=semver&label=version)](https://github.com/nandiprasadmadikeri-vegapunk/open-jarvis/releases/latest)
 
-Jarvis is a voice layer for local Claude Code on Fedora. It hears you, sends what you said to Claude Code as a
-prompt, and speaks the first line of the reply. Claude Code is the only model that answers; Jarvis adds ears, a
-mouth, a HUD, local memory, a read-only vault viewer and a guard for irreversible actions.
+Jarvis is a hackable voice layer for Claude Code, built for developers. It hears you, sends what you said to
+your local Claude Code session as a prompt, and speaks the first line of the reply. Claude Code is the only model
+that answers; Jarvis adds ears, a mouth, a HUD, local memory, a read-only vault viewer and a guard for
+irreversible actions. It is a developer tool, not a consumer product, and it is built and tested on Fedora Linux
+only.
 
-The parts are a local daemon (`jarvisd`), a Claude Code mod that attaches every interactive session to it, one
-file per feature under `features/`, and a self-contained guard hook. See [BLUEPRINT.md](BLUEPRINT.md) for the
-architecture and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation notes.
+## Who this is for
 
-See [AGENTS.md](AGENTS.md) for development and test commands.
+Developers who already use Claude Code on Linux and want hands-free, voice-driven coding and ops: ask a
+question, start a task or check a deploy without reaching for the keyboard. Expect to edit JSON config, read logs
+and run Python tests.
+
+## Quick start for developers
+
+```sh
+git clone git@github.com:nandiprasadmadikeri-vegapunk/open-jarvis.git
+cd open-jarvis
+./install.sh on      # checks tools, syncs .venv from uv.lock, registers the mod, links the jarvis CLI
+jarvis doctor        # dependencies, key presence, microphone, spoken round trip
+```
+
+Requirements: Claude Code, `uv`, FFmpeg (`ffplay`), PipeWire (`pw-record`, `pactl`), Chrome for the orb and
+vault windows, and the local models listed under [Install](#install-fedora). An ElevenLabs key is optional;
+without one, speech uses local Piper and Whisper. Restart Claude Code afterwards to load the mod.
+
+## Architecture at a glance
+
+- **Daemon** `core/jarvisd.py`: audio, wake word, speech, the HUD (served on `127.0.0.1:8770`) and the event
+  bus. It starts when an interactive Claude Code session attaches and exits after the last one detaches.
+- **Claude Code mod** `mod/`: `mod/hooks/register.tsx` attaches sessions to the daemon; `hud.tsx` and
+  `chrome.tsx` draw the interface.
+- **Features** `features/`: one file per feature, each exporting a `FEATURE`, toggled in `config/features.json`.
+- **Guard** the guard hook (`hooks/`): a self-contained PreToolUse hook that blocks irreversible actions and
+  fails closed.
+- **Local models**: openWakeWord, faster-whisper, WeSpeaker, MiniLM embeddings and reranker, Silero VAD, Piper.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation notes, [BLUEPRINT.md](BLUEPRINT.md) for the
+design and [AGENTS.md](AGENTS.md) for development and test commands.
+
+## Extending Jarvis
+
+1. **Add a feature module:** create `features/<id>.py` exporting `FEATURE = Feature(...)` (from `core.jarvisd`)
+   with its `id`, `label`, `description`, `enabled_by_default`, the events it `subscribes` to and its `handlers`;
+   optionally a `self_test` and a background `run` loop. `features/speak_typed.py` is a small template. Don't
+   edit core.
+2. **Add its config flag:** add `"<id>": {"enabled": true}` to `config/features.json`. The file is hot-reloaded
+   and the HUD SYSTEMS panel shows the toggle.
+3. **Run the tests:** `uv run pytest` (or `.venv/bin/python -m pytest`). Add `tests/test_<id>.py` beside the
+   others. For mod changes, run `claude plugin test mod` and `claude plugin validate mod`.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Open pull requests against `main` and include tests.
 
 ## Install (Fedora)
 
@@ -216,12 +260,6 @@ learned-persona prompt. Claude itself is never tuned.
 - `./install.sh off`: unlist the mod and stop the daemon.
 - `./install.sh guard-off`: remove the guard hooks.
 - `./install.sh uninstall`: off, remove the CLI link, and move `~/.jarvis` to the Trash. The project folder is left.
-
-## Add a feature
-
-Add a file under `features/` and an entry in `config/features.json`; don't edit core. A feature declares its id,
-description, default, the events it subscribes to, its handlers and a `self_test()`. Copy a small one such as
-`features/speak_typed.py` as the template.
 
 ## Other capabilities
 
