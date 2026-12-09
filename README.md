@@ -8,6 +8,10 @@ that answers; Jarvis adds ears, a mouth, a HUD, local memory, a read-only vault 
 irreversible actions. It is a developer tool, not a consumer product, and it is built and tested on Fedora Linux
 only.
 
+![Jarvis HUD](assets/hud.png)
+
+*The Jarvis HUD, served locally by the daemon (boot screen).*
+
 ## Who this is for
 
 Developers who already use Claude Code on Linux and want hands-free, voice-driven coding and ops: ask a
