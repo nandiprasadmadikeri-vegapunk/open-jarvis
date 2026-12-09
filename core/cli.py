@@ -890,7 +890,13 @@ def main(argv: list[str] | None = None) -> int:
     offline.add_argument("text")
     meeting = ops.add_parser("meeting-analyze")
     meeting.add_argument("transcript")
-    a = ap.parse_args(argv)
+    # improve/feedback are parsed by core/improve.py. A leading option such as `--help` or `--min-evidence`
+    # is not captured by REMAINDER, so forward any leftovers to the inner parser instead of rejecting them.
+    a, extra = ap.parse_known_args(argv)
+    if extra:
+        if a.cmd not in ("improve", "feedback"):
+            ap.error(f"unrecognized arguments: {' '.join(extra)}")
+        a.rest = extra + a.rest
 
     async def run() -> int:
         if a.cmd == "attach":

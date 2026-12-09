@@ -140,11 +140,11 @@ learned-persona prompt. Claude itself is never tuned.
 
 | Command | What it does |
 |---|---|
-| `jarvis feedback good\|bad` | Rate the last answer. |
-| `jarvis improve` | Draft proposals from the traces. Nothing is changed. |
+| `jarvis feedback good\|bad ["note"]` | Rate the last answer, with an optional note. |
+| `jarvis improve [run] [--min-evidence N] [--since-days N]` | Draft proposals from the traces. Nothing is changed. `--min-evidence` sets the evidence bar (default 3); `--since-days` limits the trace window (default: trace retention). |
 | `jarvis improve list` / `show <id>` | Review drafts. |
-| `jarvis improve apply <id>` | Apply after a y/N confirmation (or `--yes`); the file is backed up first. |
-| `jarvis improve revert <id>` | Restore the backup. |
+| `jarvis improve apply <id> [--yes]` | Apply after a y/N confirmation (`--yes` skips it); the file is backed up first. |
+| `jarvis improve revert <id> [--yes] [--force]` | Restore after a y/N confirmation (`--yes` skips it). If the file changed since, only this change is undone, or revert refuses when that is no longer possible; `--force` restores the backup byte for byte, discarding later edits. |
 
 ## Retrieval, cache and model router
 
