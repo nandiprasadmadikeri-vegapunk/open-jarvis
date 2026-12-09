@@ -1,0 +1,178 @@
+{
+  "address": "sir",
+  "doctor_on_start": "full",
+  "speech": {
+    "prefer": "local",
+    "_about": "local | elevenlabs | auto. auto: Piper TTS + local Whisper STT while no ElevenLabs key has real credit left (GET /v1/user/subscription, checked 30 min per key), back to ElevenLabs after a reset once a check confirms credit."
+  },
+  "endpointing": {
+    "engine": "vad",
+    "complete_s": 0.3,
+    "base_s": 1.0,
+    "incomplete_default_s": 1.6,
+    "incomplete_max_s": 3.0,
+    "talk_auto_stop": true
+  },
+  "features": {
+    "local_tts": {
+      "enabled": true,
+      "settings": {
+        "voice": "en_GB-northern_english_male-medium",
+        "length_scale": 1.0
+      }
+    },
+    "voice_out": {
+      "enabled": true,
+      "settings": {
+        "voice_id": "JBFqnCBsd6RMkjVDRZzb",
+        "model_id": "eleven_multilingual_v2",
+        "output_format": "pcm_24000",
+        "key": "fourth"
+      }
+    },
+    "voice_in": {
+      "enabled": true,
+      "settings": {
+        "auto_send": true,
+        "max_seconds": 60,
+        "stt_model": "scribe_v3",
+        "language_code": "en"
+      }
+    },
+    "speakable_reply": {
+      "enabled": true
+    },
+    "reminders": {
+      "enabled": true
+    },
+    "memory": {
+      "enabled": true,
+      "settings": {
+        "auto_capture": true,
+        "retention_days": 90,
+        "context_chars": 4800
+      }
+    },
+    "operations": {
+      "enabled": true,
+      "settings": {
+        "poll_s": 30,
+        "notify": true,
+        "situation_ttl_s": 300
+      }
+    },
+    "website_builder": {
+      "enabled": true,
+      "settings": {
+        }
+    },
+    "speak_typed": {
+      "enabled": true
+    },
+    "persona": {
+      "enabled": true
+    },
+    "delegation": {
+      "enabled": true
+    },
+    "screen_eyes": {
+      "enabled": true
+    },
+    "camera_eyes": {
+      "enabled": true
+    },
+    "skills_voice": {
+      "enabled": true
+    },
+    "wake_word": {
+      "enabled": true,
+      "settings": {
+        "threshold": 0.7,
+        "cooldown_s": 1.5,
+        "silence_s": 1.8,
+        "max_seconds": 60,
+        "start_timeout_s": 8.0,
+        "smart_end": true,
+        "quick_s": 0.7,
+        "long_s": 4.0,
+        "max_checks": 4
+      }
+    },
+    "conversation": {
+      "enabled": true,
+      "settings": {
+        "window_s": 8.0,
+        "silence_s": 1.8,
+        "echo_gap_s": 0.3,
+        "max_seconds": 60,
+        "smart_end": true,
+        "quick_s": 0.7,
+        "long_s": 4.0,
+        "max_checks": 4
+      }
+    },
+    "narration": {
+      "enabled": true,
+      "settings": {
+        "still_working_s": 12,
+        "repeat_s": 30
+      }
+    },
+    "always_listen": {
+      "enabled": false,
+      "settings": {
+        "mode": "always",
+        "attentive_s": 300,
+        "notes_minutes": 10,
+        "notes_max": 20,
+        "margin": 0.33,
+        "keep_notes": false
+      }
+    },
+    "guard_voice": {
+      "enabled": true
+    },
+    "vault": {
+      "enabled": true
+    },
+    "app_builder": {
+      "enabled": true,
+      "settings": {
+        }
+    },
+    "usage_tracking": {
+      "enabled": true,
+      "settings": {
+        "lookback_s": 30,
+        "settle_s": 2.5,
+        "cpu_watts": null
+      }
+    },
+    "self_improvement": {
+      "enabled": true,
+      "settings": {
+        "persona_llm_rewrite": false
+      }
+    },
+    "model_router": {
+      "enabled": false,
+      "settings": {
+        "mode": "shadow",
+        "voice_only": true,
+        "models": {
+          "simple": "claude-haiku-5-5",
+          "normal": "claude-sonnet-5-5",
+          "hard": "claude-opus-5-5"
+        }
+      }
+    },
+    "answer_cache": {
+      "enabled": false,
+      "settings": {
+        "mode": "shadow",
+        "threshold": 0.95,
+        "ttl_s": 21600
+      }
+    }
+  }
+}

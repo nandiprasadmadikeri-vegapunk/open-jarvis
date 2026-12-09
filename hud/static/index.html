@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>JARVIS HUD</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="fit">
+  <div class="grid-bg" aria-hidden="true"></div>
+
+  <div id="boot" class="boot" role="status" aria-live="polite">
+    <div class="boot-ring"></div>
+    <div class="boot-title">J.A.R.V.I.S.</div>
+    <div class="boot-line" id="boot-line">Establishing link with jarvisd…</div>
+    <div class="boot-bar"><span id="boot-fill"></span></div>
+  </div>
+
+  <div class="screen">
+    <header class="top">
+      <div class="brand">J.A.R.V.I.S. <span>HUD</span></div>
+      <div class="clock" id="clock">--:--:--</div>
+      <div class="link" id="link"><i></i><span>offline</span></div>
+    </header>
+
+    <main class="hud">
+      <!-- Left: system status (permanent) -->
+      <section class="panel status">
+        <h2>System</h2>
+        <dl id="status-list">
+          <dt>State</dt><dd id="s-state">—</dd>
+          <dt>Uptime</dt><dd id="s-uptime">—</dd>
+          <dt>Sessions</dt><dd id="s-sessions">—</dd>
+          <dt>Voice key</dt><dd id="s-key">—</dd>
+          <dt>Wake word</dt><dd id="s-wake">—</dd>
+          <dt>Echo cancel</dt><dd id="s-aec">—</dd>
+          <dt>Last spoken</dt><dd id="s-spoken">—</dd>
+        </dl>
+        <div class="meter"><span>Mic level</span><div class="bar"><i id="mic-bar"></i></div></div>
+      </section>
+
+      <!-- Centre: the core and the command line (permanent) -->
+      <section class="panel core-wrap">
+        <div class="core" id="core" data-state="idle">
+          <div class="ring r1"></div>
+          <div class="ring r2"></div>
+          <div class="ring r3"></div>
+          <div class="ripple"></div>
+          <div class="ripple d2"></div>
+          <div class="orb" id="orb" title="Click to talk"><span id="core-label">STANDBY</span></div>
+        </div>
+        <canvas id="wave" width="600" height="110" aria-label="Audio level"></canvas>
+        <form id="cmd" class="cmd" autocomplete="off">
+          <input id="cmd-text" type="text" placeholder="Speak or type a command, sir…" maxlength="4000" aria-label="Command">
+          <button type="button" id="btn-mic" class="ghost" title="Dictate in this browser">Mic</button>
+          <button type="submit" class="primary">Send</button>
+        </form>
+        <div class="controls">
+          <button id="btn-talk" class="ghost">Talk</button>
+          <button id="btn-stop" class="ghost">Stop</button>
+          <button id="btn-mute" class="ghost">Mute</button>
+        </div>
+        <div id="toast" class="toast" role="status"></div>
+      </section>
+
+      <!-- Right: modules and briefing (permanent) -->
+      <section class="panel side">
+        <h2>Modules</h2>
+        <ul id="features" class="features"><li class="muted">Waiting for jarvisd…</li></ul>
+        <h2>Briefing</h2>
+        <pre id="briefing" class="readout">Loading…</pre>
+      </section>
+
+      <!-- Bottom: the last few lines of conversation (permanent, fixed height) -->
+      <section class="panel log">
+        <h2>Transcript</h2>
+        <ol id="log" class="log-list"></ol>
+      </section>
+    </main>
+  </div>
+
+  <!-- Short-term execution pops up in its own window and closes itself when the work is done -->
+  <aside id="exec" class="exec-window" role="dialog" aria-label="Command progress" aria-live="polite" hidden>
+    <div class="exec-head">
+      <span>Command progress</span>
+      <button type="button" id="exec-close" class="ghost small" aria-label="Close progress window">×</button>
+    </div>
+    <div id="jobs" class="jobs"></div>
+  </aside>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

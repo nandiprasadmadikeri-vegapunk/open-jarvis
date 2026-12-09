@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Vault</title>
+<link rel="stylesheet" href="vault.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud">
+  <div class="tag tl"><b>JARVIS</b> VAULT <span id="count">--</span></div>
+  <div id="searchbox">
+    <input id="q" type="search" placeholder="search notes" autocomplete="off" spellcheck="false">
+    <ul id="results"></ul>
+  </div>
+  <div class="tag bl" id="hover"></div>
+</div>
+<aside id="panel" hidden>
+  <header><span id="ptitle"></span><button id="close" title="close">×</button></header>
+  <div id="ppath"></div>
+  <article id="pbody"></article>
+</aside>
+<script type="module" src="app.js"></script>
+</body>
+</html>

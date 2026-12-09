@@ -1,0 +1,30 @@
+{"type":"memory","id":"accuracy","kind":"priority","importance":100,"text":"Accuracy is the top priority for Jarvis responses."}
+{"type":"memory","id":"latency","kind":"priority","importance":80,"text":"Low voice latency matters after response accuracy is reliable."}
+{"type":"memory","id":"brief","kind":"communication_preference","text":"I prefer concise spoken replies with the finding and next step first."}
+{"type":"memory","id":"local","kind":"constraint","text":"Jarvis memory, embeddings, indexing, and retrieval must run locally on this machine."}
+{"type":"memory","id":"jarvis-project","kind":"project","text":"Jarvis local memory and intention-aware communication is an active project."}
+{"type":"memory","id":"kitchen","kind":"project","text":"The kitchen renovation is paused until the cabinet estimate arrives."}
+{"type":"memory","id":"python","kind":"preference","text":"I prefer Python for data analysis work."}
+{"type":"memory","id":"deadline","kind":"priority","importance":70,"text":"The Jarvis memory evaluation should be completed before enabling broad automatic recall."}
+{"type":"memory","id":"voice","kind":"fact","text":"Jarvis uses a local MiniLM embedding model for semantic retrieval."}
+{"type":"memory","id":"privacy","kind":"constraint","text":"Passwords, access tokens, and private keys must never be retained in conversation memory."}
+{"type":"query","id":"q01","query":"What matters most for Jarvis answers?","expected":["accuracy"]}
+{"type":"query","id":"q02","query":"Which quality should I optimize first?","expected":["accuracy"]}
+{"type":"query","id":"q03","query":"Should I favor correctness or response speed?","expected":["accuracy"]}
+{"type":"query","id":"q04","query":"What deserves my attention first in Jarvis?","expected":["accuracy"]}
+{"type":"query","id":"q05","query":"When is latency the priority?","expected":["latency"]}
+{"type":"query","id":"q06","query":"How should spoken answers be structured?","expected":["brief"]}
+{"type":"query","id":"q07","query":"Do I like long spoken explanations?","expected":["brief"]}
+{"type":"query","id":"q08","query":"Can the memory database use a hosted vector service?","expected":["local"]}
+{"type":"query","id":"q09","query":"Where must retrieval and embeddings execute?","expected":["local"]}
+{"type":"query","id":"q10","query":"What work am I doing on Jarvis?","expected":["jarvis-project"]}
+{"type":"query","id":"q11","query":"Why is the kitchen work waiting?","expected":["kitchen"]}
+{"type":"query","id":"q12","query":"Which language do I favor for analysis?","expected":["python"]}
+{"type":"query","id":"q13","query":"What must happen before broad automatic recall?","expected":["deadline"]}
+{"type":"query","id":"q14","query":"Which embedding model does Jarvis use?","expected":["voice"]}
+{"type":"query","id":"q15","query":"What sensitive information must conversation history reject?","expected":["privacy"]}
+{"type":"query","id":"q16","query":"What is my favorite movie?","expected":[],"expect_empty":true}
+{"type":"query","id":"q17","query":"Where did I park my bicycle?","expected":[],"expect_empty":true}
+{"type":"query","id":"q18","query":"What time is my dentist appointment?","expected":[],"expect_empty":true}
+{"type":"query","id":"q19","query":"Who won yesterday's cricket match?","expected":[],"expect_empty":true}
+{"type":"query","id":"q20","query":"What is the weather tomorrow?","expected":[],"expect_empty":true}

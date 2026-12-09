@@ -1,0 +1,60 @@
+{"text": "what's the time", "label": "simple"}
+{"text": "what is the date today", "label": "simple"}
+{"text": "remind me in 20 minutes to call mum", "label": "simple"}
+{"text": "set a timer for five minutes", "label": "simple"}
+{"text": "what's on my screen", "label": "simple"}
+{"text": "say that again", "label": "simple"}
+{"text": "good morning jarvis", "label": "simple"}
+{"text": "thanks jarvis", "label": "simple"}
+{"text": "how are you", "label": "simple"}
+{"text": "stop listening", "label": "simple"}
+{"text": "what day is it tomorrow", "label": "simple"}
+{"text": "mute for a bit", "label": "simple"}
+{"text": "remember that I prefer tea", "label": "simple"}
+{"text": "what's two plus two", "label": "simple"}
+{"text": "open my vault", "label": "simple"}
+{"text": "is the daemon running", "label": "simple"}
+{"text": "convert 10 miles to kilometres", "label": "simple"}
+{"text": "spell necessary", "label": "simple"}
+{"text": "what's the capital of Japan", "label": "simple"}
+{"text": "cancel my last reminder", "label": "simple"}
+{"text": "summarise my notes on the pricing service", "label": "normal"}
+{"text": "what do my notes say about the warehouse mapping", "label": "normal"}
+{"text": "check the status of my open pull requests", "label": "normal"}
+{"text": "look at this and tell me what it is", "label": "normal"}
+{"text": "explain how the usage ledger works", "label": "normal"}
+{"text": "search the web for the latest fedora release notes", "label": "normal"}
+{"text": "draft a short reply to the recruiter email", "label": "normal"}
+{"text": "list the failing tests in the jarvis suite", "label": "normal"}
+{"text": "what changed in the handoff today", "label": "normal"}
+{"text": "read the readme and tell me how to install", "label": "normal"}
+{"text": "compare the cost of sonnet and haiku per million tokens", "label": "normal"}
+{"text": "find where the wake word threshold is set", "label": "normal"}
+{"text": "fix the typo in the readme", "label": "normal"}
+{"text": "update the config to raise the wake threshold", "label": "normal"}
+{"text": "run the test suite and tell me the result", "label": "normal"}
+{"text": "check the aws bill for this month", "label": "normal"}
+{"text": "explain this error message on my screen", "label": "normal"}
+{"text": "write a commit message for the staged changes", "label": "normal"}
+{"text": "what are my reminders for today", "label": "normal"}
+{"text": "translate this paragraph into hindi", "label": "normal"}
+{"text": "design an event driven architecture for the order service and write the plan", "label": "hard"}
+{"text": "debug why the daemon drops voice prompts after barge in and fix it", "label": "hard"}
+{"text": "refactor the retrieval module to support hybrid search across vault and memory", "label": "hard"}
+{"text": "plan the migration of confirm order from bridge to the order service with a rollback strategy", "label": "hard"}
+{"text": "all at once: audit the security groups, review the cost report and draft the findings", "label": "hard"}
+{"text": "investigate the intermittent test failure in test_bus and find the root cause", "label": "hard"}
+{"text": "build a website for the coorg itinerary with a booking form and deploy it", "label": "hard"}
+{"text": "work out why prod orders are silently lost and propose a fix across services", "label": "hard"}
+{"text": "write an engineering plan for the central pricing service with waves and risks", "label": "hard"}
+{"text": "analyse a month of usage data and recommend how to cut claude cost by half", "label": "hard"}
+{"text": "implement the model router with a classifier, tests and a shadow mode", "label": "hard"}
+{"text": "review the whole jarvis codebase for race conditions between the mod and the daemon", "label": "hard"}
+{"text": "rewrite the speaker verification pipeline to use a new onnx model and benchmark it", "label": "hard"}
+{"text": "compare three approaches to local speech recognition and pick one with evidence", "label": "hard"}
+{"text": "diagnose why the erp sync lambda reverts the price channel allow list and fix the deploy", "label": "hard"}
+{"text": "prepare the data model and api design for the field assist app", "label": "hard"}
+{"text": "trace the bulk discount bug through the scheme engine and order service and patch it", "label": "hard"}
+{"text": "research vendor credit terms and write a proposal for the finance team", "label": "hard"}
+{"text": "build a dashboard of aws cost per layer with charts", "label": "hard"}
+{"text": "figure out why always listen uses so much cpu and optimise it", "label": "hard"}

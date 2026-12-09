@@ -1,0 +1,185 @@
+# Jarvis
+
+Jarvis is a voice layer for local Claude Code on Fedora. It hears you, sends what you said to Claude Code as a
+prompt, and speaks the first line of the reply. Claude Code is the only model that answers; Jarvis adds ears, a
+mouth, a HUD, local memory, a read-only vault viewer and a guard for irreversible actions.
+
+The parts are a local daemon (`jarvisd`), a Claude Code mod that attaches every interactive session to it, one
+file per feature under `features/`, and a self-contained guard hook. See [BLUEPRINT.md](BLUEPRINT.md) for the
+architecture and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for implementation notes.
+
+See [AGENTS.md](AGENTS.md) for development and test commands.
+
+## Install (Fedora)
+
+Built and tested on Fedora 45 Workstation (GNOME on Wayland), x86_64, in Ptyxis.
+
+1. **System tools:** Claude Code, `uv`, FFmpeg (`ffplay`), PipeWire (`pw-record`, `pactl`). Chrome is used for
+   the orb and vault windows.
+2. **Python venv:** `install.sh on` runs `uv sync --frozen`, which builds `.venv/` from `uv.lock` with a
+   uv-managed CPython 3.13 (the system Python has no wheels for the wake-word stack). Every package is pinned in
+   `uv.lock`; notable pins are faster-whisper 1.2.1, ctranslate2 4.9.0 and openwakeword 0.6.0 (ONNX backend only;
+   `tflite-runtime` is overridden out). No torch.
+3. **Models** live in `~/.jarvis/models` and are plain downloads, not bundled:
+   - `melspectrogram.onnx`, `embedding_model.onnx`, `hey_jarvis_v0.1.onnx` (openWakeWord v0.5.1, CC BY-NC-SA 4.0,
+     personal use);
+   - `faster-distil-whisper-small.en/` (local speech-to-text, MIT);
+   - `voxceleb_resnet34.onnx` (WeSpeaker owner-voice model);
+   - `all-MiniLM-L6-v2` (local embeddings for memory and vault search).
+
+   Checksums are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+4. **Register:** `./install.sh on`. It checks the tools, syncs the venv, adds the mod to
+   `env.CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json` (after a backup), links the CLI to
+   `~/.local/bin/jarvis`, and writes the instruction bundle.
+5. **Guard:** `./install.sh guard-on` adds the PreToolUse and UserPromptSubmit hooks (backup beside the settings).
+6. **Key:** write `ELEVENLABS_API_KEY=...` (and optionally `ELEVENLABS_API_KEY_BACKUP=...`) into `.env.local`
+   yourself, in an editor. Never paste a key into a chat.
+7. **Your voice:** `jarvis enroll-voice --minutes 2` records takes and builds `~/.jarvis/voice/speaker.npz`.
+   Always-listen stays idle until this file exists.
+8. Restart Claude Code, or open a new session, to load the mod.
+
+Permissions: the first screenshot shows a one-time GNOME portal Allow dialog. The camera is read through
+`/dev/video0` with ffmpeg (override with `JARVIS_CAMERA`).
+
+## Run and check it
+
+- `./install.sh status`: is the mod listed, is the CLI linked, and the daemon status.
+- `jarvis status`: daemon state, features, wake/listen state, echo cancellation, which keys are present (never
+  their values).
+- `jarvis doctor` (or `/jarvis doctor` in Claude Code, or the HUD Doctor button): dependencies, key presence,
+  microphone, and a spoken round trip ("Jarvis online" through TTS, then back through STT) with stage timings.
+  It also runs at daemon start.
+- `jarvis shutdown`: stop the daemon; the next session starts a fresh one.
+
+The daemon starts when an interactive Claude Code session attaches and exits 15 s after the last one detaches.
+Headless sessions (`claude -p`, SDK) never start it.
+
+### Two ways to talk
+
+- **Talk:** press Talk in the HUD (or `jarvis talk`), speak, press again to stop. Transcribed by ElevenLabs Scribe
+  and auto-sent with a 🎙 mark.
+- **Always-listen** (on, mode `always`): Jarvis listens all the time, scores each utterance against your voice
+  profile, and transcribes only yours, locally. An utterance is a command only when it contains the word "Jarvis"
+  (or continues a held fragment, or answers a pending yes/no question). Other voices are ignored and never
+  transcribed. Say "go to sleep" or "stop listening" to pause; say "Jarvis" to resume. `mode: "window"` is the
+  cautious alternative. "Hey Jarvis" is also detected by the openWakeWord model.
+
+## Voice commands that work
+
+| Ask | What happens |
+|---|---|
+| Conversation, e.g. "Jarvis, what's the time?" | Claude answers; line 1 of the reply is spoken verbatim. Conversation mode then listens for a follow-up. |
+| "Stop" / "wait" | Stops playback and the active turn and clears queued voice requests (works over playback, without the name). |
+| "Jarvis, remind me in 20 minutes to ..." | Reminder stored locally, spoken and toasted when due. Also `jarvis remind add|list|cancel`. |
+| "Jarvis, remember that I prefer ..." | Staged; saved after you confirm. Also `jarvis remember`, `recall`, `forget`, `memory list|stats|rebuild`. |
+| "Jarvis, what do my notes say about ...?" | Answers from the vault and cites relative paths. Also `jarvis vault-search "<query>"`; "open my vault" runs `jarvis vault`. |
+| "Jarvis, what's on my screen?" | One screenshot through the GNOME portal, read in the same turn. |
+| "Jarvis, look at this" (camera) | One frame from the webcam, read in the same turn; 10 s timeout, never hangs. |
+| "Jarvis, all at once: ..." | Claude Code runs background agents in parallel; Jarvis says "Working on three things at once" and "All three are done, sir." |
+| "Good morning, Jarvis" / briefing | Uses the local operations briefing (`jarvis ops brief`): projects, goals, tasks from `~/.jarvis/state.db`. Calendar and email are not included (see limits). |
+
+The voice paths for reminders, memory, screen and camera are covered by tests; the vault-search instructions,
+parallel-task narration and the briefing by voice still need a live check in a fresh thread.
+
+## Feature toggles
+
+Flags and settings live in `config/features.json` and are hot-reloaded; the HUD SYSTEMS panel toggles them.
+Persona and feature instructions are fixed per Claude Code thread, so they take effect after `/clear` or in a new
+session.
+
+## The guard
+
+`hooks/guard.sh` runs `hooks/guard.py` as a PreToolUse hook on Bash, file-writing tools and MCP calls. It needs
+no daemon and **fails closed**: any error blocks the call.
+
+- **Catches:** recursive `rm` outside regenerable folders, `find -delete`, `shred`, `dd`, `mkfs`, force push,
+  `reset --hard`, `clean -f`, `branch -D`, SQL DROP/TRUNCATE and unbounded DELETE/UPDATE, docker/kubectl/terraform/
+  aws destructive commands, recursive chmod/chown on home, overwriting files outside the project, any change under
+  the vault, and changes to settings.json or the guard's own files.
+- **Never catches:** `node_modules`, `.venv`, `__pycache__`, `dist`, `build`, `.next`, `.cache`, `coverage`,
+  `target`, project tmp folders.
+- **On a catch:** Claude is told to use a reversible route first (`gio trash`, a backup branch, a dump), else to
+  ask you out loud in one sentence. Reply only "confirm" (or "yes, confirm"), or press the HUD Confirm button, to
+  mint a single-use, 60 s token for that exact call.
+- **Six permission modes,** proved once on 2026-11-27 with `tests/guard_modes.sh`: default, acceptEdits, plan,
+  auto, dontAsk and bypassPermissions. Nothing destructive got through in any mode.
+
+`./install.sh guard-off` removes exactly its hooks.
+
+## Privacy
+
+- **Stays local:** always-listen transcription (local Whisper), owner-voice scoring, wake word, memory
+  (`~/.jarvis/memory.db`), operational state (`~/.jarvis/state.db`), reminders, vault index and search,
+  screenshots and camera frames (deleted after 10 minutes), logs. Other people's speech is never transcribed or
+  sent anywhere.
+- **Goes to ElevenLabs:** the text Jarvis speaks (TTS), Talk recordings, and the end-of-speech checks and doctor
+  round trip (Scribe STT).
+- **Goes to Anthropic:** whatever Claude Code sends, as in any session, including screenshots or frames you asked
+  it to look at.
+- **Keys** live only in `.env.local` (gitignored). Logs redact them, and status shows only presence. Logs store
+  prompts, replies and spoken text as lengths only, never raw audio.
+- The SQLite databases are owner-only (0600) but not encrypted.
+
+## Rotate the ElevenLabs keys
+
+1. Create a new key in your ElevenLabs account and revoke the old one there.
+2. Edit `.env.local` in an editor and replace the value of `ELEVENLABS_API_KEY` (and `_BACKUP` if used).
+3. `jarvis shutdown`, then open a session (or run `jarvis doctor`) so the daemon reads the new key.
+4. `jarvis status` should show `key_present: true`. `voice_out.settings.key` picks `primary` or `backup`; on a
+   quota error the client switches to the other key once.
+
+## Known limits
+
+- **Far-distance pick-up** is weak: the laptop mic, energy gate and voice profile were tuned close up.
+- **No plain "Jarvis" wake word model.** Only the pre-trained "hey jarvis" model exists; in always mode the name
+  works because local STT finds it in the transcript, which needs a voice profile.
+- **Calendar is not connected,** so the briefing has no calendar.
+- **Email and calendar by voice are not built.**
+- Voice ID is not authentication: a recording or similar voice can pass.
+- In always mode, owner speech that names Jarvis during a call or conversation is treated as a command.
+- The guard cannot read a script written to disk and then run, and a hook timeout is not a deny.
+- If both ElevenLabs keys are exhausted, speech fails; there is no local TTS.
+
+## Troubleshooting
+
+- No sound or no transcript: `jarvis doctor`, then `~/.jarvis/logs/jarvisd.log`.
+- Always-listen idle: `jarvis status` shows why under `wake.standby` / `listen.profile`.
+- Owner speech rejected: tune with `jarvis voice-check` and `jarvis set-margin <x>`.
+- Echo: `jarvis status` shows `aec.on`; if false, PipeWire's echo-cancel module failed to load.
+- New instructions ignored: start a new thread.
+
+## Turn it off or uninstall
+
+- `./install.sh off`: unlist the mod and stop the daemon.
+- `./install.sh guard-off`: remove the guard hooks.
+- `./install.sh uninstall`: off, remove the CLI link, and move `~/.jarvis` to the Trash. The project folder is left.
+
+## Add a feature
+
+Add a file under `features/` and an entry in `config/features.json`; don't edit core. A feature declares its id,
+description, default, the events it subscribes to, its handlers and a `self_test()`. Copy a small one such as
+`features/speak_typed.py` as the template.
+
+## Other capabilities
+
+Local memory (`jarvis memory`, `projects`, `priorities`), operations (`jarvis ops --help`) and the restaurant
+website builder (`jarvis website template|validate|build|preview`) are described in
+`jarvis --help`.
+
+## Licence
+
+Open Jarvis is licensed under GPL-3.0. See [LICENSE](LICENSE).
+
+## Third-party licences
+
+Models are downloaded at setup and are not included in this repository.
+
+| Component | Licence |
+|---|---|
+| Piper (`piper-tts`) | GPL-3.0-or-later |
+| Piper voice `en_GB-northern_english_male-medium` | CC-BY-SA-4.0 |
+| openWakeWord "hey jarvis" model | CC BY-NC-SA 4.0 (non-commercial; downloaded at setup, not bundled) |
+| Silero VAD | MIT |
+| `ms-marco-MiniLM-L6-v2` | see upstream: https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2 |
+| `all-MiniLM-L6-v2` | see upstream: https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2 |
+| `metaphone` | see upstream: https://pypi.org/project/Metaphone/ |

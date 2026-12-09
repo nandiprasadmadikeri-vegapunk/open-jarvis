@@ -1,0 +1,52 @@
+{
+  "_about": "Prices for `jarvis usage` (core/usage.py). Edit freely. Every figure carries its source and the date it was read. A null price means it could not be verified: cost is then reported as unknown, never guessed. Dollar figures are list-price estimates, not your bill.",
+  "anthropic": {
+    "source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "model_ids_source": "https://platform.claude.com/docs/en/about-claude/models/overview",
+    "accessed": "2026-12-08",
+    "unit": "USD per million tokens",
+    "note": "On a Claude subscription, usage inside the plan is not billed in dollars; these are API list prices.",
+    "models": {
+      "claude-fable-5-2": {
+        "input": 8.0, "cache_write_5m": 10.0, "cache_write_1h": 16.0, "cache_read": 0.20, "output": 40.0,
+        "fast": {"input": 16.0, "output": 80.0}
+      },
+      "claude-opus-5-5": {
+        "input": 4.0, "cache_write_5m": 5.0, "cache_write_1h": 8.0, "cache_read": 0.20, "output": 20.0,
+        "fast": {"input": 8.0, "output": 40.0}
+      },
+      "claude-sonnet-5-5": {
+        "input": 2.0, "cache_write_5m": 2.50, "cache_write_1h": 4.0, "cache_read": 0.10, "output": 10.0
+      },
+      "claude-haiku-5-5": {
+        "input": 0.10, "cache_write_5m": 0.125, "cache_write_1h": 0.20, "cache_read": 0.01, "output": 0.50,
+        "long_prompt": {
+          "over_prompt_tokens": 100000,
+          "input": 0.50, "cache_write_5m": 0.625, "cache_write_1h": 1.0, "cache_read": 0.05, "output": 2.50
+        }
+      }
+    },
+    "us_inference_geo_multiplier": 1.1,
+    "web_search_usd_per_1000": 10.0
+  },
+  "elevenlabs": {
+    "source": "https://elevenlabs.io/pricing/api",
+    "plan_source": "https://elevenlabs.io/pricing",
+    "accessed": "2026-12-08",
+    "plan": "free",
+    "note": "The Free plan costs $0 and gives 10,000 credits a month per account (one per API key here). Credits reset each billing cycle from the day the account was made, so the calendar month below is an approximation. Jarvis only sees its own calls: use the ElevenLabs dashboard for the authoritative balance.",
+    "free_credits_per_month": 10000,
+    "tts": {
+      "eleven_multilingual_v2": {"credits_per_char": 1.0, "usd_per_1k_chars": 0.08},
+      "eleven_flash_v2_5": {"credits_per_char": 0.5, "usd_per_1k_chars": 0.04},
+      "eleven_turbo_v2_5": {"credits_per_char": 0.5, "usd_per_1k_chars": 0.04}
+    },
+    "stt": {
+      "scribe_v3": {"usd_per_hour": 0.20, "credits_per_minute": null},
+      "scribe_v2": {"usd_per_hour": 0.20, "credits_per_minute": null}
+    }
+  },
+  "local_energy": {
+    "note": "Local energy is read from RAPL (/sys/class/powercap) when this user can read it. Otherwise set cpu_watts in the usage_tracking feature settings to get an estimate (CPU-seconds x watts), flagged estimated. Cloud energy (Claude, ElevenLabs) is not measurable from here."
+  }
+}

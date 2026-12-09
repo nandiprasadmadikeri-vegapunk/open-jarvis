@@ -1,0 +1,5 @@
+{
+  "_about": "Written only by `jarvis improve apply` after you confirm; `jarvis improve revert <id>` undoes it. corrections rewrite misheard words in transcripts while self_improvement is on. keyterms are sent to Scribe (`keyterms`, v2/v3) and local Whisper (`hotwords`) while self_improvement is on.",
+  "corrections": {},
+  "keyterms": []
+}

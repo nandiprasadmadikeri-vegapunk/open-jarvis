@@ -1,0 +1,6 @@
+{
+  "name": "jarvis",
+  "version": "0.1.0",
+  "description": "Jarvis: voice for Claude Code (Talk, spoken replies, reactor HUD)",
+  "types": "./types/index.d.ts"
+}

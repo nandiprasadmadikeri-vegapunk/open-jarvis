@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Orb</title>
+<link rel="stylesheet" href="orb.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/jsm/"}}</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" aria-hidden="true">
+  <div class="frame"></div>
+  <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+  <div class="rule top"></div><div class="rule bottom"></div>
+  <div class="tag tl-tag"><b>JARVIS</b> <span id="state">LINK</span></div>
+  <div class="tag tr-tag"><span id="fps">-- FPS</span></div>
+  <div class="bars left" id="barsL"></div>
+  <div class="bars right" id="barsR"></div>
+  <div class="tag bl-tag"><span id="count">0</span> PT</div>
+  <div class="tag br-tag"><span id="feat">--</span></div>
+  <div class="ticks" id="ticks"></div>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

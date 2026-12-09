@@ -1,0 +1,25 @@
+# secrets
+.env.local
+.env*
+!.env.example
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# mod engine output
+mod/.claude-plugin/types/
+# runtime
+*.log
+*.key
+node_modules/
+# models
+*.onnx
+*.bin
+*.pt
+# runtime data / audio
+*.db
+*.wav
+*.pcm
+!tests/fixtures/*.pcm
+*.bak

@@ -1,0 +1,42 @@
+[project]
+name = "jarvis"
+version = "0.1.0"
+description = "Jarvis: voice for Claude Code (daemon, features, guard, vault)"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+  "aiohttp==3.14.5",
+  "numpy==2.5.5",
+  # Level 2: wake word (ONNX backend only) and the GNOME screenshot portal
+  "openwakeword==0.6.0",
+  "onnxruntime==1.32.0",
+  "scipy==1.18.1",
+  "scikit-learn==1.9.1",
+  "tqdm==4.70.1",
+  "requests==2.34.2",
+  "jeepney==0.9.0",
+  # Always-on owner voice: local speech-to-text (CTranslate2 Whisper, no PyTorch) and speaker-ID features
+  "faster-whisper==1.2.1",
+  "ctranslate2==4.9.0",
+  "av==19.0.2",
+  "tokenizers==0.23.3",
+  "huggingface-hub==2.4.0",
+  "kaldi-native-fbank==1.23.1",
+  "piper-tts==1.9.0",
+  "metaphone==0.6",
+]
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "pytest-asyncio==1.5.0"]
+
+[tool.uv]
+package = false
+# openwakeword 0.6.0 hard-requires tflite-runtime on Linux, which has no wheels past Python 3.11.
+# Jarvis uses the ONNX backend, so the requirement is overridden away (never installed).
+override-dependencies = ["tflite-runtime; sys_platform == 'never'"]
+environments = ["sys_platform == 'linux'"]  # this build targets Fedora; lets the override drop tflite-runtime
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]

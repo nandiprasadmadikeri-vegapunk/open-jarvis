@@ -1,0 +1,53 @@
+{
+  "vault_path": "~/notes",
+  "token_ttl_s": 60,
+  "pending_ttl_s": 60,
+  "regenerable": ["node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".next", ".cache",
+                  "coverage", "target", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".turbo", ".parcel-cache"],
+  "project_temp": ["tmp", "temp", ".tmp"],
+  "safe_paths": ["~/.claude/projects", "~/.claude/plans", "~/.claude/todos", "~/.jarvis", "/tmp/claude-*", "/dev"],
+  "protected_paths": ["~/.claude/settings.json", "~/.claude/settings.local.json"],
+  "wrappers": ["sudo", "doas", "env", "nice", "nohup", "time", "command", "builtin", "exec", "stdbuf", "ionice",
+               "timeout", "unbuffer", "setsid", "flock", "chronic"],
+  "shells": ["bash", "sh", "zsh", "dash", "ksh", "fish"],
+  "sql_clients": ["psql", "mysql", "mariadb", "sqlite3", "duckdb", "clickhouse-client", "cockroach", "pgcli", "mycli"],
+  "interpreters": ["python", "python3", "node", "perl", "ruby", "deno", "bun"],
+  "mcp_risky_words": ["delete", "drop", "destroy", "remove", "trash", "purge", "wipe", "truncate", "erase"],
+  "say": {
+    "rm_recursive": "permanently delete the {target} folder in {place}",
+    "rm_outside": "permanently delete the {target} file in {place}",
+    "find_delete": "permanently delete files found under the {target} folder in {place}",
+    "shred": "shred the {target} file beyond recovery",
+    "disk": "erase a disk or partition",
+    "git_force_push": "force-push {target} and overwrite its remote history",
+    "git_reset_hard": "throw away all uncommitted changes in {place}",
+    "git_clean": "permanently delete untracked files in {place}",
+    "git_branch_delete": "force-delete the {target} branch",
+    "sql": "run a database statement that would {target}",
+    "docker": "delete docker volumes or cached docker data",
+    "kubectl_delete": "delete Kubernetes resources",
+    "terraform_destroy": "destroy infrastructure with terraform",
+    "aws_s3": "delete data from S3",
+    "chmod_home": "change permissions on everything in the {target} folder",
+    "overwrite_outside": "overwrite the {target} file in {place}",
+    "vault": "change the {target} file in {place}",
+    "guard_config": "change the guard's own settings",
+    "script_delete": "run a script that deletes files",
+    "mcp_destructive": "run the {target} action on a connected service"
+  },
+  "say_many": {
+    "rm_recursive": "permanently delete {n} folders in {place}",
+    "rm_outside": "permanently delete {n} files in {place}",
+    "overwrite_outside": "overwrite {n} files in {place}",
+    "vault": "change {n} files in {place}",
+    "git_branch_delete": "force-delete {n} git branches"
+  },
+  "say_no_target": {
+    "rm_recursive": "permanently delete folders chosen at run time in {place}",
+    "shred": "shred a file beyond recovery",
+    "chmod_home": "change permissions across your home folder",
+    "git_branch_delete": "force-delete a git branch",
+    "sql": "run a destructive database statement",
+    "mcp_destructive": "run a delete action on a connected service"
+  }
+}

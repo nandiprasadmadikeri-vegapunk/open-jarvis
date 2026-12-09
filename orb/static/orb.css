@@ -1,0 +1,25 @@
+:root { --amber: #ffb547; --amber-dim: rgba(255, 181, 71, .35); --amber-faint: rgba(255, 181, 71, .14); }
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: var(--amber);
+  font: 600 10px/1 ui-monospace, "JetBrains Mono", "DejaVu Sans Mono", monospace; letter-spacing: .14em; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; --tint: var(--amber); }
+body.red #hud { --tint: #ff4a3a; }
+.frame { position: absolute; inset: 14px; border: 1px solid var(--amber-faint); }
+.corner { position: absolute; width: 18px; height: 18px; border: 1px solid var(--tint); opacity: .8; }
+.corner.tl { left: 10px; top: 10px; border-right: 0; border-bottom: 0; }
+.corner.tr { right: 10px; top: 10px; border-left: 0; border-bottom: 0; }
+.corner.bl { left: 10px; bottom: 10px; border-right: 0; border-top: 0; }
+.corner.br { right: 10px; bottom: 10px; border-left: 0; border-top: 0; }
+.rule { position: absolute; left: 34%; right: 34%; height: 1px; background: linear-gradient(90deg, transparent, var(--amber-dim), transparent); }
+.rule.top { top: 30px; } .rule.bottom { bottom: 30px; }
+@media (orientation: portrait) { .rule.top { top: calc(50% - 50vw); } .rule.bottom { bottom: calc(50% - 50vw); } .bars { top: calc(50% - 50vw); height: 100vw; justify-content: space-between; } }
+.tag { position: absolute; color: var(--tint); opacity: .85; text-shadow: 0 0 3px rgba(255, 160, 40, .45); -webkit-font-smoothing: antialiased; }
+.tag b { font-weight: 800; }
+.tl-tag { left: 26px; top: 24px; } .tr-tag { right: 26px; top: 24px; }
+.bl-tag { left: 26px; bottom: 24px; } .br-tag { right: 26px; bottom: 24px; }
+.bars { position: absolute; top: calc(50% - 30px); display: flex; flex-direction: column; gap: 3px; }
+.bars.left { left: 22px; } .bars.right { right: 22px; align-items: flex-end; }
+.bars i { display: block; height: 2px; width: 4px; background: var(--tint); opacity: .7; transition: width .12s linear; }
+.ticks { position: absolute; left: 0; right: 0; top: 18px; justify-content: center; display: flex; gap: 4px; }
+.ticks i { width: 1px; height: 5px; background: var(--amber-dim); }
+.ticks i:nth-child(5n+1) { height: 8px; background: var(--tint); }
